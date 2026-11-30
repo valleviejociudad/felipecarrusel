@@ -22,7 +22,7 @@ h1{font-size:18px;font-weight:600;margin-bottom:4px}
 .media{position:relative;width:100%;aspect-ratio:4/5;overflow:hidden;overflow:clip;background:#064467;touch-action:pan-y}
 .track{display:flex;height:100%;transition:transform .35s cubic-bezier(.22,1,.36,1)}
 .frame{position:relative;flex:0 0 100%;min-width:0;height:100%;overflow:hidden}
-.frame iframe{position:absolute;left:0;top:0;width:1080px;height:1350px;border:0;transform-origin:top left;pointer-events:none}
+.frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
 .nav{position:absolute;top:50%;width:30px;height:30px;margin-top:-15px;border:0;border-radius:50%;background:rgba(255,255,255,.9);color:#111;font-size:18px;line-height:30px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .nav:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .prev{left:10px}.next{right:10px}
@@ -47,13 +47,13 @@ body{min-height:100vh;min-height:100dvh;display:grid;place-items:center}
     <div class="ph"><img src="assets/felipe-selfie.webp" alt=""><div><b>Felipe · Valle Viejo</b><small>Vista previa</small></div></div>
     <div class="media" id="media">
       <div class="track" id="track">
-        <div class="frame"><iframe src="carrusel/01-hola-soy-felipe.html" title="Diapositiva 1 de 7" tabindex="-1"></iframe></div>
-        <div class="frame"><iframe src="carrusel/02-asistente-24hs.html" title="Diapositiva 2 de 7" tabindex="-1"></iframe></div>
-        <div class="frame"><iframe src="carrusel/03-te-ayuda-a.html" title="Diapositiva 3 de 7" tabindex="-1"></iframe></div>
-        <div class="frame"><iframe src="carrusel/04-reclamos.html" title="Diapositiva 4 de 7" tabindex="-1"></iframe></div>
-        <div class="frame"><iframe src="carrusel/05-alertas-del-clima.html" title="Diapositiva 5 de 7" tabindex="-1"></iframe></div>
-        <div class="frame"><iframe src="carrusel/06-estados-de-whatsapp.html" title="Diapositiva 6 de 7" tabindex="-1"></iframe></div>
-        <div class="frame"><iframe src="carrusel/07-agenda-mi-numero.html" title="Diapositiva 7 de 7" tabindex="-1"></iframe></div>
+        <div class="frame"><iframe data-src="carrusel/01-hola-soy-felipe.html" title="Diapositiva 1 de 7" tabindex="-1"></iframe></div>
+        <div class="frame"><iframe data-src="carrusel/02-asistente-24hs.html" title="Diapositiva 2 de 7" tabindex="-1"></iframe></div>
+        <div class="frame"><iframe data-src="carrusel/03-te-ayuda-a.html" title="Diapositiva 3 de 7" tabindex="-1"></iframe></div>
+        <div class="frame"><iframe data-src="carrusel/04-reclamos.html" title="Diapositiva 4 de 7" tabindex="-1"></iframe></div>
+        <div class="frame"><iframe data-src="carrusel/05-alertas-del-clima.html" title="Diapositiva 5 de 7" tabindex="-1"></iframe></div>
+        <div class="frame"><iframe data-src="carrusel/06-estados-de-whatsapp.html" title="Diapositiva 6 de 7" tabindex="-1"></iframe></div>
+        <div class="frame"><iframe data-src="carrusel/07-agenda-mi-numero.html" title="Diapositiva 7 de 7" tabindex="-1"></iframe></div>
       </div>
       <span class="count" id="count">1/7</span>
       <button class="nav prev" id="prev" aria-label="Anterior" hidden>‹</button>
@@ -70,21 +70,35 @@ body{min-height:100vh;min-height:100dvh;display:grid;place-items:center}
   const dots = [...document.querySelectorAll('#dots i')], N = dots.length;
   const prev = document.getElementById('prev'), next = document.getElementById('next'), count = document.getElementById('count');
   let i = 0;
-  const scale = () => frames.forEach(f => f.style.transform = 'scale(' + (media.clientWidth / 1080) + ')');
+  // Solo quedan cargadas la diapositiva visible y la siguiente: con las 7 a la vez el
+  // celular se queda sin memoria y cierra la pestaña. Cada iframe mide lo mismo que en
+  // pantalla y la diapositiva se escala sola (carrusel.js), sin un iframe gigante achicado.
+  const cargada = f => f.dataset.on === '1';
+  let quitarT;
+  const quitar = keep => frames.forEach((f, k) => { if (!keep.includes(k) && cargada(f)) { f.src = 'about:blank'; f.dataset.on = ''; } });
+  // La que se va queda hasta que termina de deslizarse; el resto se descarga enseguida.
+  function cargar(was){
+    quitar([was, i, i + 1]);
+    [i, i + 1].forEach(k => { const f = frames[k]; if (f && !cargada(f)) { f.src = f.dataset.src; f.dataset.on = '1'; } });
+    clearTimeout(quitarT);
+    quitarT = setTimeout(() => quitar([i, i + 1]), 450);
+  }
   function go(n){
     const was = i;
     i = Math.max(0, Math.min(N - 1, n)); media.scrollLeft = 0;
     track.style.transform = 'translateX(' + (-i * 100) + '%)';
     dots.forEach((d, k) => d.classList.toggle('on', k === i));
     prev.hidden = i === 0; next.hidden = i === N - 1; count.textContent = (i + 1) + '/' + N;
-    if (i !== was) try { frames[i].contentWindow.postMessage('restart', '*'); } catch (e) {}
+    const lista = cargada(frames[i]);
+    cargar(was);
+    if (i !== was && lista) try { frames[i].contentWindow.postMessage('restart', '*'); } catch (e) {}
   }
   prev.onclick = () => go(i - 1); next.onclick = () => go(i + 1);
   addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); });
   let x0 = null;
   media.addEventListener('pointerdown', e => { x0 = e.clientX; });
   media.addEventListener('pointerup', e => { if (x0 === null) return; const d = e.clientX - x0; if (Math.abs(d) > 40) go(i + (d < 0 ? 1 : -1)); x0 = null; });
-  addEventListener('resize', scale); scale(); go(0);
+  go(0);
 })();
 </script>
 </body>
